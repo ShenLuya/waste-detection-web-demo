@@ -7,6 +7,7 @@ from PIL import Image
 import streamlit as st
 
 
+# Configure project paths and add the model bundle to the import path
 PROJECT_ROOT = Path(__file__).resolve().parent
 MODEL_BUNDLE = PROJECT_ROOT / "model_bundle"
 MODEL_PATH = MODEL_BUNDLE / "best.pt"
@@ -17,6 +18,7 @@ if str(MODEL_BUNDLE) not in sys.path:
 from validate_attention import load_model
 
 
+# Supported waste categories
 CLASS_NAMES = [
     "BIODEGRADABLE",
     "CARDBOARD",
@@ -27,6 +29,7 @@ CLASS_NAMES = [
 ]
 
 
+# Configure the Streamlit page and apply custom CSS
 st.set_page_config(
     page_title="Smart Waste Detection",
     page_icon="♻️",
@@ -36,50 +39,77 @@ st.set_page_config(
 st.markdown(
     """
     <style>
-    .stApp { background: #f4f8f6; }
-    .block-container { max-width: 1400px; padding-top: 1.6rem; }
+    .stApp {
+        background: mintcream;
+    }
+
+    .block-container {
+        max-width: 1400px;
+        padding-top: 25px;
+    }
+
     .hero {
-        padding: 1.5rem 1.8rem;
-        margin-bottom: 1.2rem;
+        padding: 24px 29px;
+        margin-bottom: 19px;
         color: white;
-        background: linear-gradient(135deg, #064e3b, #059669);
+        background: linear-gradient(to right, darkgreen, seagreen);
         border-radius: 18px;
         box-shadow: 0 10px 25px rgba(6, 78, 59, 0.16);
     }
-    .hero h1 { margin: 0; color: white; font-size: 2rem; }
-    .hero p { margin: .35rem 0 0; color: #d1fae5; }
-    .category-row { margin: .4rem 0 1.2rem; }
+
+    .hero h1 {
+        margin: 0;
+        color: white;
+        font-size: 32px;
+    }
+
+    .hero p {
+        margin: 6px 0 0;
+        color: honeydew;
+    }
+
+    .category-row {
+        margin: 6px 0 19px;
+    }
+
     .chip {
         display: inline-block;
-        padding: .35rem .65rem;
-        margin: .2rem .25rem .2rem 0;
-        color: #276151;
-        background: #ecfdf5;
-        border: 1px solid #bbf7d0;
+        padding: 6px 10px;
+        margin: 3px 4px 3px 0;
+        color: darkslategray;
+        background: honeydew;
+        border: 1px solid lightgreen;
         border-radius: 999px;
-        font-size: .82rem;
+        font-size: 13px;
         font-weight: 600;
     }
+
     div[data-testid="stMetric"] {
-        padding: .8rem;
+        padding: 13px;
         background: white;
-        border: 1px solid #e1ebe6;
+        border: 1px solid gainsboro;
         border-radius: 14px;
     }
+
     div.stButton > button {
         width: 100%;
         color: white;
-        background: #059669;
+        background: seagreen;
         border: 0;
         font-weight: 700;
     }
-    div.stButton > button:hover { background: #047857; color: white; }
+
+    div.stButton > button:hover {
+        background: darkgreen;
+        color: white;
+    }
     </style>
     """,
     unsafe_allow_html=True,
 )
 
 
+# Cache the loaded model across Streamlit reruns
 @st.cache_resource(show_spinner="Loading YOLOv8s + CBAM model...")
 def get_model():
     if not MODEL_PATH.is_file():
@@ -87,10 +117,12 @@ def get_model():
     return load_model("cbam")
 
 
+# Run prediction and return the annotated image, detections, and prediction latency
 def run_prediction(image: Image.Image, confidence: float):
     model = get_model()
     rgb_image = image.convert("RGB")
 
+    # Measure CPU prediction latency, including preprocessing and postprocessing
     start = perf_counter()
     result = model.predict(
         source=rgb_image,
@@ -126,6 +158,7 @@ def run_prediction(image: Image.Image, confidence: float):
                 }
             )
 
+        # Convert the Ultralytics BGR output to an RGB PIL image
         plotted_bgr = result.plot()
         annotated = Image.fromarray(plotted_bgr[:, :, ::-1])
     else:
@@ -134,6 +167,7 @@ def run_prediction(image: Image.Image, confidence: float):
     return annotated, detections, inference_ms
 
 
+# Render the header banner and category chips
 st.markdown(
     """
     <section class="hero">
@@ -144,14 +178,17 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-chips = "".join(
-    f'<span class="chip">{name.title()}</span>' for name in CLASS_NAMES
-)
+chips = ""
+
+for name in CLASS_NAMES:
+    chips += f'<span class="chip">{name.title()}</span>'
+
 st.markdown(
     f'<div class="category-row">{chips}</div>',
     unsafe_allow_html=True,
 )
 
+# Configure the confidence threshold in the sidebar
 with st.sidebar:
     st.header("Detection settings")
     confidence = st.slider(
@@ -162,10 +199,11 @@ with st.sidebar:
         step=0.05,
         help="Lower values show more predictions; higher values keep only stronger predictions.",
     )
-    st.caption("Input size: 416 × 416 · IoU threshold: 0.70 · Device: CPU")
+    st.caption("Input size: 416 x 416 | IoU threshold: 0.70 | Device: CPU")
     st.divider()
     st.info("Upload a JPG, JPEG, PNG or WEBP image, then select Detect objects.")
 
+# Upload an input image
 uploaded_file = st.file_uploader(
     "Upload a waste image",
     type=["jpg", "jpeg", "png", "webp"],
@@ -184,6 +222,7 @@ with left:
 
 detect_clicked = st.button("Detect objects", type="primary")
 
+# Wait for the user to click the button before running prediction
 if not detect_clicked:
     with right:
         st.subheader("Detection result")
@@ -204,6 +243,7 @@ with right:
     st.subheader("Detection result")
     st.image(annotated_image, use_container_width=True)
 
+# Count detections by category and display summary metrics
 st.subheader("Detection summary")
 counts = {name: 0 for name in CLASS_NAMES}
 for detection in detections:
@@ -217,13 +257,24 @@ for column, class_name in zip(metric_columns[1:], CLASS_NAMES):
     column.metric(class_name.title(), counts[class_name])
 
 performance_columns = st.columns(3)
-performance_columns[0].metric("Inference time", f"{inference_ms:.1f} ms")
-performance_columns[1].metric(
-    "Estimated FPS",
-    f"{1000 / inference_ms:.1f}" if inference_ms > 0 else "—",
-)
-performance_columns[2].metric("Confidence threshold", f"{confidence:.2f}")
 
+performance_columns[0].metric(
+    "Prediction time",
+    f"{inference_ms:.1f} ms",
+)
+
+if inference_ms > 0:
+    fps_text = f"{1000 / inference_ms:.1f}"
+else:
+    fps_text = "N/A"
+
+performance_columns[1].metric("Estimated FPS", fps_text)
+performance_columns[2].metric(
+    "Confidence threshold",
+    f"{confidence:.2f}",
+)
+
+# Display the bounding-box table when detections are found
 if detections:
     st.subheader("Detected objects")
     st.dataframe(
@@ -235,4 +286,4 @@ if detections:
 else:
     st.warning("No objects were detected at the selected confidence threshold.")
 
-st.caption("AIT202 Deep Learning Group Project · Smart Waste Detection System")
+st.caption("AIT202 Deep Learning Group Project | Smart Waste Detection System")
